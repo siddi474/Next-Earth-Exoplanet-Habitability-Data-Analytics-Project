@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exoplanet Habitability Predictor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .form-label {
+            @apply block text-sm font-medium text-gray-300;
+        }
+        .form-input {
+            @apply mt-1 block w-full rounded-md border-gray-600 bg-gray-700 text-white shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm;
+        }
+        .textarea-input {
+            @apply mt-1 block w-full rounded-md border-gray-600 bg-gray-700 text-white shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen p-6 sm:p-10">
+    <div class="max-w-2xl mx-auto">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-white mb-2">Exoplanet Habitability Predictor</h1>
+            <p class="text-lg text-gray-400">Enter the parameters of a new exoplanet to score its habitability.</p>
+        </header>
+
+        <div id="load-section" class="mb-6 bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-xl">
+            <label for="features-input" class="form-label mb-2 text-base">Paste contents of <code class="bg-gray-700 p-1 rounded">feature_names.txt</code></label>
+            <textarea id="features-input" rows="5" class="textarea-input" placeholder="koi_prad
+koi_insol
+koi_steff
+..."></textarea>
+            <button id="build-form-btn" class="mt-4 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition duration-300 ease-in-out transform hover:-translate-y-0.5">
+                Build Feature Form
+            </button>
+            <p id="load-status" class="text-center text-sm text-gray-500 mt-3"></p>
+        </div>
+
+        <form id="planet-form" class="hidden bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-xl">
+            <div id="form-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+            </div>
+            
+            <div class="mt-8 border-t border-gray-700 pt-6">
+                <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition duration-300 ease-in-out transform hover:-translate-y-0.5">
+                    Predict Habitability
+                </button>
+            </div>
+        </form>
+
+        <div id="result-section" class="hidden mt-8 bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-xl">
+            <h3 class="text-xl font-semibold text-white mb-4">Prediction Result</h3>
+            <div class="bg-gray-700 p-6 rounded-lg text-center">
+                <p class="text-sm text-gray-400 mb-2">Habitability Score (Earth-like = 1.0)</p>
+                <p id="habitability-score" class="text-5xl font-bold text-indigo-400">0.000</p>
+                <p id="habitability-text" class="text-lg text-gray-300 mt-3">This planet is not likely to be Earth-like.</p>
+            </div>
+        </div>
+
+        <div id="developer-note" class="hidden mt-8 bg-yellow-900 bg-opacity-30 text-yellow-200 p-6 rounded-lg shadow">
+            <h4 class="font-bold text-lg mb-2">Developer Note: Simulated Prediction</h4>
+            <p class="text-sm">
+                This app successfully built the form from your text.
+                However, the prediction logic is <strong class="text-yellow-100">simulated</strong>.
+            </p>
+            <p class="text-sm mt-3">
+                Loading <code class="bg-gray-700 p-1 rounded">.joblib</code> files and running a scikit-learn model requires a Python environment. To make this app fully functional, you would need to:
+            </p>
+            <ul class="list-disc list-inside text-sm mt-2 pl-2">
+                <li>Build a simple Python backend (using Flask or FastAPI).</li>
+                <li>Host this backend, which would load your model and scaler.</li>
+                <li>Have this web app send the form data to your backend API and display the real prediction.</li>
+            </ul>
+        </div>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const buildFormButton = document.getElementById('build-form-btn');
+            const featuresInput = document.getElementById('features-input');
+            const loadStatus = document.getElementById('load-status');
+            const planetForm = document.getElementById('planet-form');
+            const formFields = document.getElementById('form-fields');
+            const loadSection = document.getElementById('load-section');
+            const resultSection = document.getElementById('result-section');
+            const developerNote = document.getElementById('developer-note');
+            const scoreElement = document.getElementById('habitability-score');
+            const textElement = document.getElementById('habitability-text');
+
+            function getFriendlyFeatureName(feature) {
+                const nameMap = {
+                    'koi_prad': 'Planet Radius (Earth radii)',
+                    'koi_insol': 'Insolation Flux (Earth flux)',
+                    'koi_steff': 'Stellar Temperature (K)',
+                    'koi_teq': 'Equilibrium Temperature (K)',
+                    'koi_period': 'Orbital Period (days)',
+                    'koi_duration': 'Transit Duration (hours)',
+                    'koi_depth': 'Transit Depth (ppm)',
+                    'koi_impact': 'Impact Parameter',
+                    'koi_srad': 'Stellar Radius (Solar radii)',
+                    'koi_smass': 'Stellar Mass (Solar mass)',
+                    'koi_slogg': 'Stellar Surface Gravity (log(cgs))',
+                    'koi_count': 'Number of Planets in System',
+                    'koi_num_transits': 'Number of Transits'
+                };
+                return nameMap[feature] || (feature.charAt(0).toUpperCase() + feature.slice(1)).replace(/_/g, ' ');
+            }
+
+            buildFormButton.addEventListener('click', () => {
+                const text = featuresInput.value;
+                if (!text || text.trim().length === 0) {
+                    loadStatus.textContent = 'Please paste in the feature names.';
+                    loadStatus.classList.add('text-red-400');
+                    return;
+                }
+
+                try {
+                    const features = text.split('\n').filter(f => f.trim().length > 0);
+
+                    if (features.length === 0) {
+                        throw new Error("No valid feature names found.");
+                    }
+
+                    formFields.innerHTML = '';
+                    features.forEach(feature => {
+                        const div = document.createElement('div');
+                        div.className = 'form-field-group';
+                        
+                        const label = document.createElement('label');
+                        label.htmlFor = feature;
+                        label.className = 'form-label';
+                        label.textContent = getFriendlyFeatureName(feature); 
+                        
+                        const input = document.createElement('input');
+                        input.type = 'number';
+                        input.id = feature;
+                        input.name = feature;
+                        input.className = 'form-input';
+                        input.step = 'any';
+                        input.placeholder = '0.0';
+                        input.required = true;
+                        
+                        div.appendChild(label);
+                        div.appendChild(input);
+                        formFields.appendChild(div);
+                    });
+
+                    planetForm.classList.remove('hidden');
+                    loadSection.classList.add('hidden');
+                    
+                } catch (error) {
+                    console.error('Error parsing feature names:', error);
+                    loadStatus.textContent = `Error: ${error.message}`;
+                    loadStatus.classList.add('text-red-400');
+                }
+            });
+
+            planetForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                
+                const simulatedScore = Math.random(); 
+                const score = simulatedScore.toFixed(4); 
+
+                scoreElement.textContent = score;
+                if (simulatedScore > 0.5) {
+                    textElement.textContent = 'This planet has potential!';
+                    scoreElement.classList.remove('text-indigo-400');
+                    scoreElement.classList.add('text-green-400');
+                } else {
+                    textElement.textContent = 'This planet is not likely to be Earth-like.';
+                    scoreElement.classList.remove('text-green-400');
+                    scoreElement.classList.add('text-indigo-400');
+                }
+                
+                resultSection.classList.remove('hidden');
+                developerNote.classList.remove('hidden');
+                
+                resultSection.scrollIntoView({ behavior: 'smooth' });
+            });
+        });
+    </script>
+</body>
+</html>
